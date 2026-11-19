@@ -17,8 +17,8 @@ Los agentes de desarrollo autónomo deben operar bajo estrictas directivas de co
 
 ### Lo que está estrictamente PROHIBIDO (Hard Constraints)
 * **PROHIBICIÓN TOTAL DE TRADING (Modo Solo Lectura):** Queda terminantemente prohibido implementar llamadas a los endpoints de operación (compra, venta, suscripción de fondos o cancelación de órdenes). La integración debe operar única y exclusivamente en modo de consulta y monitoreo financiero.
-* **PROHIBICIÓN DE LLAMADAS BLOQUEANTES:** Nunca utilizar librerías síncronas (`requests`, `urllib`, `time.sleep`) dentro del hilo principal de ejecución ni dentro de los métodos del coordinador.
-* **PROHIBICIÓN DE ALMACENAMIENTO DE CREDENCIALES EN TEXTO PLANO:** Queda prohibido persistir claves, tokens o contraseñas en archivos temporales, registros de depuración (*logs*) o archivos YAML en disco. Todos los datos de autenticación deben residir gestionados en el `ConfigEntry` cifrado de Home Assistant.
+* **PROHIBICIÓN DE LLAMADAS BLOQUEANTES EN EL EVENT LOOP:** Nunca utilizar librerías o llamadas síncronas que accedan a red o disco (`requests`, `urllib`, `time.sleep`, `ZoneInfo(...)`, `Path.is_file()`, `Path.exists()`, `os.stat()`, `open()`) dentro del bucle de eventos principal (*event loop*), propiedades de entidades o métodos del coordinador. Para UTC usar siempre `dt_util.utcnow()` (o `datetime.timezone.utc`), y para zonas horarias IANA resolverlas una única vez de forma asíncrona con `await dt_util.async_get_time_zone(MARKET_TIMEZONE)` guardando el resultado en `coordinator.market_tz`.
+* **PROHIBICIÓN DE EXPOSICIÓN DE CREDENCIALES:** Queda prohibido persistir claves, tokens o contraseñas en archivos temporales, registros de depuración (*logs*) o archivos YAML fuera del flujo estándar. Todos los datos de autenticación deben residir gestionados localmente en el `ConfigEntry` de Home Assistant (nota: no afirmar en la documentación que el `ConfigEntry` está cifrado, ya que Home Assistant lo almacena como JSON en `.storage`).
 * **PROHIBICIÓN DE SONDEO AGRESIVO (Control Estricto de Rate Limiting):** No configurar intervalos de actualización inferiores a 15 minutos en el coordinador. La API de IOL asigna una cuota mensual bonificada de 25.000 llamadas; sondeos indiscriminados provocarán bloqueos temporales de IP o recargos tarifarios en la cuenta comitente del usuario.
 
 ---
@@ -53,7 +53,7 @@ La comunicación con los servicios de InvertirOnline se realiza a través de su 
 * **Ciclo de Vida y Renovación del Token:**
   * La API devuelve un token de acceso de tipo Bearer con una vigencia típica de 15 minutos, junto con un token de actualización (*refresh token*).
   * El cliente HTTP de la integración debe verificar la caducidad del token antes de emitir ráfagas de sondeo. Cuando reste menos de 1 minuto para expirar, debe emitir una llamada a `POST /token` con `grant_type="refresh_token"`.
-  * Si la renovación devuelve un error 400 o 401, el cliente debe elevar la excepción `ConfigEntryAuthFailed`, lo cual instruye a Home Assistant a notificar al usuario para reingresar credenciales sin reiniciar la plataforma.
+  * Si la renovación con `grant_type="refresh_token"` devuelve un error 400 o 401 (por ejemplo, tras la pausa nocturna o de fin de semana donde el `refresh_token` caduca), el cliente **debe hacer fallback automático a `async_authenticate()` (`grant_type="password"`)** utilizando las credenciales almacenadas en el `ConfigEntry`, protegiendo además las respuestas `401` concurrentes con `self._token_lock` (`if self._access_token == token:`). Solo si `async_authenticate()` también es rechazado con 400/401/403 debe elevarse `ConfigEntryAuthFailed`.
 
 ### 3.2. Catálogo de Endpoints de Monitoreo
 
@@ -338,4 +338,22 @@ El flujo de entrega elegido para probar y actualizar la integración en la insta
    * Dentro de cada ciclo, `IOLDataUpdateCoordinator` reutiliza un `quote_cache` intra-ciclo para no consultar dos veces un mismo instrumento (ej. `AL30` compartido entre MEP, CCL y tickers extra).
    * Con 15 minutos en ventana de 8 horas hábiles (~33 ciclos/día × ~22 días hábiles/mes ≈ 726 ciclos/mes), el consumo base se mantiene por debajo de **7.000 llamadas/mes** (< 28% de la cuota).
 4. **Mantenimiento de `AGENTS.md`:** Cualquier cambio en los esquemas de respuesta reales de la API de IOL, nuevos endpoints descubiertos durante pruebas en vivo o ajustes en las entidades debe documentarse aquí inmediatamente para mantener la memoria técnica del proyecto actualizada.
+
+### 9.3. Reglas de Calidad de Revisión HACS / Home Assistant Core (Lecciones Aprendidas)
+Todo agente AI que modifique este repositorio debe verificar estos puntos antes de hacer commit o push:
+1. **Cero `ZoneInfo` o `Path.is_file()` en el Event Loop:**
+   * `ZoneInfo(...)` lee archivos de zona horaria del disco en su primer uso y dispara advertencias de bloqueo en Home Assistant. Está prohibido importar o instanciar `ZoneInfo` en el componente: usar `dt_util.utcnow()` para UTC y `await dt_util.async_get_time_zone(MARKET_TIMEZONE)` en `IOLDataUpdateCoordinator._async_setup()`, reutilizando `coordinator.market_tz` en el coordinador y en todas las entidades.
+   * No ejecutar `Path.is_file()` ni `Path.exists()` en funciones `async def` (como `async_register_frontend`).
+2. **Convenciones Modernas de `OptionsFlow` y `DataUpdateCoordinator` (HA 2026+):**
+   * En `IOLOptionsFlow` **no** definir `__init__(self, config_entry)` ni usar `self._config_entry`; utilizar siempre la propiedad nativa `self.config_entry` provista por `OptionsFlow` y retornar `IOLOptionsFlow()` sin argumentos en `async_get_options_flow`.
+   * En `IOLDataUpdateCoordinator.__init__`, pasar siempre `config_entry=entry` a `super().__init__(...)`.
+   * Al recargar la entrada tras cambios en `OptionsFlow`, normalizar códigos de mercado (`BCBA` → `bCBA`), monedas (`peso_Argentino` → `ARS`, `dolar_Estadounidense` → `USD`) y limpiar del `entity_registry` los sensores `sensor.iol_ticker_*` huérfanos que hayan sido removidos por el usuario.
+3. **Tarjeta Lovelace Empaquetada (`frontend/`) y Seguridad DOM:**
+   * La tarjeta `invertironline-ticker-card.js` vive dentro de `custom_components/invertironline/frontend/` y se sirve mediante `async_register_static_paths` y `add_extra_js_url` (nunca copiar archivos a `/config/www`).
+   * Siempre que se importen `homeassistant.components.frontend` o `homeassistant.components.http`, deben figurar en `"after_dependencies": ["frontend", "http"]` dentro de `manifest.json` (respetando el orden alfabético de claves exigido por `hassfest`).
+   * **Prohibido interpolar valores de `config` (`${this._config...}`) dentro de `innerHTML` o bloques `<style>`** en JavaScript: usar siempre `textContent`, `setAttribute`/`hidden` y variables CSS mediante `style.setProperty("--iol-...", ...)`.
+4. **Activos de Marca (`brand/`), `README.md` y Releases SemVer:**
+   * Desde Home Assistant 2026.3+, las integraciones personalizadas proveen sus propios íconos directamente en `custom_components/invertironline/brand/` (`icon.png` 256×256, `icon@2x.png` 512×512, `logo.png` y `logo@2x.png` recortados sin márgenes vacíos), sin subir PRs a `home-assistant/brands`.
+   * En `README.md`, la sección de instalación debe encabezar siempre con **HACS** (*buscar InvertirOnline (IOL) en HACS y descargar*), dejando el script `deploy_to_ha.ps1` únicamente en una subsección de desarrollo local, y sin afirmar que `ConfigEntry` almacena credenciales cifradas.
+   * Cada push a `main` dispara `.github/workflows/release.yml` (**Auto Release SemVer**) y `.github/workflows/validate.yml` (`hassfest`, `hacs/action` y `pytest`).
 

@@ -2,7 +2,7 @@
 
 Integración personalizada **100% solo lectura** para monitorear tu cuenta comitente de **InvertirOnline (IOL)** en Home Assistant: tasas de cauciones BYMA, CEDEAR SPY, valuación patrimonial consolidada (ARS, USD MEP y USD CCL), tickers personalizados y consultas por voz mediante **Assist / LLM**.
 
-> **Seguridad y Modo Solo Lectura:** Esta integración **no implementa ni puede ejecutar** órdenes de compra, venta, suscripción ni cancelación. Tus credenciales se almacenan cifradas en el `ConfigEntry` de Home Assistant y los tokens OAuth2 se renuevan automáticamente en memoria.
+> **Seguridad y Modo Solo Lectura:** Esta integración **no implementa ni puede ejecutar** órdenes de compra, venta, suscripción ni cancelación. Tus credenciales se gestionan localmente en el `ConfigEntry` de Home Assistant (sin exponerse en logs) y los tokens OAuth2 se renuevan automáticamente en memoria.
 
 ---
 
@@ -142,15 +142,22 @@ Obtiene la serie histórica OHLCV y la variación acumulada de un título entre 
 
 ---
 
-## Instalación y Actualización Remota (Red Local)
+## Instalación
 
-1. Copia `.deploy.env.example` a `.deploy.env` (ignorado en `.gitignore`) y configurá tu IP y credenciales de Samba o SSH.
+### Vía HACS (Recomendado)
+1. Abrí **HACS** en tu instancia de Home Assistant.
+2. Buscá **InvertirOnline (IOL)** y hacé clic en **Descargar**.
+3. **Reiniciá Home Assistant** (*Ajustes → Sistema → Reiniciar*).
+4. Agregá la integración desde **Ajustes → Dispositivos y servicios → Añadir integración → InvertirOnline (IOL)**.
+
+### Desarrollo Local (Samba / SSH)
+Para pruebas de desarrollo sobre una instancia en red local:
+1. Copiá `.deploy.env.example` a `.deploy.env` (ignorado en `.gitignore`) y configurá tu IP y credenciales de Samba o SSH.
 2. Ejecutá desde PowerShell:
    ```powershell
    powershell -ExecutionPolicy Bypass -File .\scripts\deploy_to_ha.ps1
    ```
-3. **Importante al actualizar código Python:** Home Assistant mantiene los módulos `.py` en memoria hasta que se reinicia el proceso. Después de desplegar cambios de código con `deploy_to_ha.ps1`, hacé un **Reiniciar Home Assistant** completo (*Ajustes → Sistema → Reiniciar*).
-4. En la primera instalación, agregá la integración desde **Ajustes → Dispositivos y servicios → Añadir integración → InvertirOnline (IOL)**.
+3. Reiniciá Home Assistant después de desplegar cambios en archivos `.py`.
 
 ---
 
