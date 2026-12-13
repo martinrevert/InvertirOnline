@@ -11,6 +11,7 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from .api import IOLApiClient, IOLApiError, IOLAuthError, IOLConnectionError
 from .const import DOMAIN
 from .coordinator import IOLDataUpdateCoordinator
+from .crypto import async_ensure_encrypted_entry
 from .frontend import async_register_frontend
 from .services import async_register_services, async_unregister_services
 
@@ -19,11 +20,12 @@ PLATFORMS: list[Platform] = [Platform.BINARY_SENSOR, Platform.SENSOR]
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Set up InvertirOnline (IOL) from a config entry."""
+    password = await async_ensure_encrypted_entry(hass, entry)
     session = async_get_clientsession(hass)
     api = IOLApiClient(
         session=session,
         username=entry.data[CONF_USERNAME],
-        password=entry.data[CONF_PASSWORD],
+        password=password,
     )
 
     try:

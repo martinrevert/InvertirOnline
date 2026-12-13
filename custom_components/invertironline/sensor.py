@@ -13,7 +13,6 @@ from homeassistant.components.sensor import (
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import PERCENTAGE
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .const import CAUCION_TERMS, CONF_EXTRA_TICKERS, DEFAULT_MARKET
@@ -22,7 +21,7 @@ from .coordinator import (
     is_within_market_window,
     parse_extra_tickers,
 )
-from .entity import IOLEntity
+from .entity import IOLEntity, async_cleanup_orphaned_entities
 
 
 async def async_setup_entry(
@@ -56,17 +55,10 @@ async def async_setup_entry(
         ]
     )
 
-    extra_entities: list[IOLExtraTickerSensor] = []
     for mercado, simbolo in parse_extra_tickers(entry.options.get(CONF_EXTRA_TICKERS)):
-        extra_entities.append(IOLExtraTickerSensor(coordinator, mercado, simbolo))
-    entities.extend(extra_entities)
+        entities.append(IOLExtraTickerSensor(coordinator, mercado, simbolo))
 
-    # Remove orphaned extra-ticker entities no longer present in OptionsFlow
-    ent_reg = er.async_get(hass)
-    active_ticker_uids = {e.unique_id for e in extra_entities if e.unique_id}
-    for reg_entry in er.async_entries_for_config_entry(ent_reg, entry.entry_id):
-        if "_ticker_" in reg_entry.unique_id and reg_entry.unique_id not in active_ticker_uids:
-            ent_reg.async_remove(reg_entry.entity_id)
+    async_cleanup_orphaned_entities(hass, entry, "sensor", entities)
 
     async_add_entities(entities)
 

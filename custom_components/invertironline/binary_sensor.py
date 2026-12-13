@@ -14,7 +14,7 @@ from .coordinator import (
     is_byma_market_open,
     is_within_market_window,
 )
-from .entity import IOLEntity
+from .entity import IOLEntity, async_cleanup_orphaned_entities
 
 
 async def async_setup_entry(
@@ -24,7 +24,9 @@ async def async_setup_entry(
 ) -> None:
     """Set up InvertirOnline binary sensor entities from a config entry."""
     coordinator: IOLDataUpdateCoordinator = entry.runtime_data["coordinator"]
-    async_add_entities([IOLMercadoAbiertoBinarySensor(coordinator)])
+    entities = [IOLMercadoAbiertoBinarySensor(coordinator)]
+    async_cleanup_orphaned_entities(hass, entry, "binary_sensor", entities)
+    async_add_entities(entities)
 
 
 class IOLMercadoAbiertoBinarySensor(IOLEntity, BinarySensorEntity):

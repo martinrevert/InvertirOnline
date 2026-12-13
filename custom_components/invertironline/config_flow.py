@@ -27,6 +27,7 @@ from .const import (
     MIN_SCAN_INTERVAL_MINUTES,
 )
 from .coordinator import parse_extra_tickers
+from .crypto import async_encrypt_secret
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -90,11 +91,12 @@ class IOLConfigFlow(ConfigFlow, domain=DOMAIN):
             else:
                 await self.async_set_unique_id(f"iol_{account_number}")
                 self._abort_if_unique_id_configured()
+                encrypted_password = await async_encrypt_secret(self.hass, password)
                 return self.async_create_entry(
                     title=f"InvertirOnline ({account_number})",
                     data={
                         CONF_USERNAME: username,
-                        CONF_PASSWORD: password,
+                        CONF_PASSWORD: encrypted_password,
                     },
                 )
 
@@ -130,11 +132,12 @@ class IOLConfigFlow(ConfigFlow, domain=DOMAIN):
                 _LOGGER.exception("Unexpected error during IOL reauth flow")
                 errors["base"] = "unknown"
             else:
+                encrypted_password = await async_encrypt_secret(self.hass, password)
                 return self.async_update_reload_and_abort(
                     reauth_entry,
                     data_updates={
                         CONF_USERNAME: username,
-                        CONF_PASSWORD: password,
+                        CONF_PASSWORD: encrypted_password,
                     },
                 )
 

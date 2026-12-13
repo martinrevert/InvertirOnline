@@ -329,6 +329,13 @@ El flujo de entrega elegido para probar y actualizar la integración en la insta
   2. **SSH / SCP:** Ej. `scp -r custom_components/invertironline root@<IP_HA>:/config/custom_components/`.
   3. **Recarga Remota Opcional (HA REST API):** Si se provee un *Long-Lived Access Token* (`HA_TOKEN`) y URL (`HA_URL`), el script puede invocar automáticamente `POST /api/services/homeassistant/reload_config_entry` (o `homeassistant/restart` cuando cambien `manifest.json` o `services.yaml`) sin tocar la interfaz web.
 * **Archivo `.deploy.env` (Ignorado en Git):** Si el usuario guarda la IP/ruta Samba o token de su Home Assistant en `.deploy.env`, este archivo **debe estar siempre incluido en `.gitignore`** para cumplir con la prohibición estricta de almacenar credenciales en el repositorio.
+* **Pasos de ejecución local (Samba / SSH):**
+  1. Copiar `.deploy.env.example` a `.deploy.env` (ignorado en `.gitignore`) y configurar IP y credenciales de Samba o SSH.
+  2. Ejecutar desde PowerShell:
+     ```powershell
+     powershell -ExecutionPolicy Bypass -File .\scripts\deploy_to_ha.ps1
+     ```
+  3. Reiniciar Home Assistant después de desplegar cambios en archivos `.py`.
 
 ### 9.2. Guía de Diagnóstico y Mantenimiento para Futuros Agentes AI
 1. **Inspección de Payloads Reales de IOL:** La API v2 de IOL puede presentar variaciones de nombres de campos según el instrumento o estado del mercado (ej. `tasaColocadora` vs `tasaPromedio`, `ultimoPrecio` vs `ultimo`, o `puntas` como lista o diccionario). Todo parseo en `api.py` y `coordinator.py` debe usar accesos defensivos (`.get()`) con fallbacks seguros y nunca lanzar `KeyError` que derriben la actualización completa del coordinador.
@@ -354,6 +361,6 @@ Todo agente AI que modifique este repositorio debe verificar estos puntos antes 
    * **Prohibido interpolar valores de `config` (`${this._config...}`) dentro de `innerHTML` o bloques `<style>`** en JavaScript: usar siempre `textContent`, `setAttribute`/`hidden` y variables CSS mediante `style.setProperty("--iol-...", ...)`.
 4. **Activos de Marca (`brand/`), `README.md` y Releases SemVer:**
    * Desde Home Assistant 2026.3+, las integraciones personalizadas proveen sus propios íconos directamente en `custom_components/invertironline/brand/` (`icon.png` 256×256, `icon@2x.png` 512×512, `logo.png` y `logo@2x.png` recortados sin márgenes vacíos), sin subir PRs a `home-assistant/brands`.
-   * En `README.md`, la sección de instalación debe encabezar siempre con **HACS** (*buscar InvertirOnline (IOL) en HACS y descargar*), dejando el script `deploy_to_ha.ps1` únicamente en una subsección de desarrollo local, y sin afirmar que `ConfigEntry` almacena credenciales cifradas.
+   * En `README.md`, la sección de instalación debe encabezar siempre con **HACS** (*buscar InvertirOnline (IOL) en HACS y descargar*), sin instrucciones del script local `deploy_to_ha.ps1` ni afirmar que `ConfigEntry` almacena credenciales cifradas.
    * Cada push a `main` dispara `.github/workflows/release.yml` (**Auto Release SemVer**) y `.github/workflows/validate.yml` (`hassfest`, `hacs/action` y `pytest`).
 

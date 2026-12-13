@@ -150,15 +150,6 @@ Obtiene la serie histórica OHLCV y la variación acumulada de un título entre 
 3. **Reiniciá Home Assistant** (*Ajustes → Sistema → Reiniciar*).
 4. Agregá la integración desde **Ajustes → Dispositivos y servicios → Añadir integración → InvertirOnline (IOL)**.
 
-### Desarrollo Local (Samba / SSH)
-Para pruebas de desarrollo sobre una instancia en red local:
-1. Copiá `.deploy.env.example` a `.deploy.env` (ignorado en `.gitignore`) y configurá tu IP y credenciales de Samba o SSH.
-2. Ejecutá desde PowerShell:
-   ```powershell
-   powershell -ExecutionPolicy Bypass -File .\scripts\deploy_to_ha.ps1
-   ```
-3. Reiniciá Home Assistant después de desplegar cambios en archivos `.py`.
-
 ---
 
 ## Tarjeta de Ejemplo para tu Dashboard (Lovelace)

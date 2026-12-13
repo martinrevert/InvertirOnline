@@ -275,3 +275,86 @@ async def test_phase2_assist_services(hass: HomeAssistant, mock_iol_api) -> None
     assert hist["precio_final"] == 5420.5
     assert hist["maximo_periodo"] == 5450.0
     assert hist["minimo_periodo"] == 4950.0
+
+
+async def test_unique_id_immutable_when_estadocuenta_fails(
+    hass: HomeAssistant, mock_iol_api
+) -> None:
+    """Test entity unique_ids stay immutable even if estadocuenta fails on startup."""
+    from homeassistant.helpers import entity_registry as er
+
+    from custom_components.invertironline.api import IOLApiError
+
+    mock_iol_api.async_get_estado_cuenta.side_effect = IOLApiError("temporary 500")
+
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        title="InvertirOnline (987654)",
+        data={CONF_USERNAME: "usuario_iol", CONF_PASSWORD: "secret_password"},
+        unique_id="iol_987654",
+    )
+    entry.add_to_hass(hass)
+
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    ent_reg = er.async_get(hass)
+    caucion_entry = ent_reg.async_get("sensor.iol_caucion_1d")
+    assert caucion_entry is not None
+    assert caucion_entry.unique_id == "987654_caucion_1d"
+
+    binary_entry = ent_reg.async_get("binary_sensor.iol_mercado_abierto")
+    assert binary_entry is not None
+    assert binary_entry.unique_id == "987654_mercado_abierto"
+
+
+async def test_orphaned_necrotic_entities_cleaned_up_on_setup(
+    hass: HomeAssistant, mock_iol_api
+) -> None:
+    """Test pre-existing orphaned/necrotic entities are removed during setup."""
+    from homeassistant.helpers import entity_registry as er
+
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        title="InvertirOnline (987654)",
+        data={CONF_USERNAME: "usuario_iol", CONF_PASSWORD: "secret_password"},
+        unique_id="iol_987654",
+    )
+    entry.add_to_hass(hass)
+
+    ent_reg = er.async_get(hass)
+    ent_reg.async_get_or_create(
+        "sensor",
+        DOMAIN,
+        "default_caucion_1d",
+        config_entry=entry,
+        suggested_object_id="iol_caucion_1d_2",
+    )
+    ent_reg.async_get_or_create(
+        "sensor",
+        DOMAIN,
+        "iol_987654_cedear_spy",
+        config_entry=entry,
+        suggested_object_id="iol_cedear_spy_2",
+    )
+    ent_reg.async_get_or_create(
+        "binary_sensor",
+        DOMAIN,
+        "default_mercado_abierto",
+        config_entry=entry,
+        suggested_object_id="iol_mercado_abierto_2",
+    )
+
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    remaining_uids = {
+        reg.unique_id
+        for reg in er.async_entries_for_config_entry(ent_reg, entry.entry_id)
+    }
+    assert "default_caucion_1d" not in remaining_uids
+    assert "iol_987654_cedear_spy" not in remaining_uids
+    assert "default_mercado_abierto" not in remaining_uids
+    assert "987654_caucion_1d" in remaining_uids
+    assert "987654_cedear_spy" in remaining_uids
+    assert "987654_mercado_abierto" in remaining_uids
